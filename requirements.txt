@@ -1,0 +1,6 @@
+# Tested with Python 3.10 - 3.12
+opencv-python==4.10.0.84
+numpy==1.26.4
+scipy==1.13.1
+laspy[lazrs]==2.5.4
+open3d==0.18.0
