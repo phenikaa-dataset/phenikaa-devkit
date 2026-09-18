@@ -10,9 +10,9 @@ from pathlib import Path
 import re
 
 # Configuration
-SEQUENCE_FOLDER = Path("/home/z/Desktop/Projects/PHENIKAA-DATASET/Mini Dataset/TWILIGHT ON BRIDGE")
-IMAGE_ROOT = SEQUENCE_FOLDER / "Image"
-RESULT_ROOT = Path("/home/z/Desktop/Projects/PHENIKAA-DATASET/Phenikaa-Devkit/results")
+SEQUENCE_FOLDER = Path("/media/z/David/Projects/Open_PhenikaaX_Dataset/Mini Dataset/TWILIGHT ON BRIDGE")
+CAMERA_ROOT = SEQUENCE_FOLDER / "camera"
+RESULT_ROOT = Path("/media/z/David/Projects/Open_PhenikaaX_Dataset/Phenikaa-Devkit/results")
 RESULT_ROOT.mkdir(parents=True, exist_ok=True)
 
 sequence_name = SEQUENCE_FOLDER.name.replace(" ", "_")
@@ -34,7 +34,7 @@ CAMERAS = [
 ]
 
 # Extract timestamps
-ref_folder = IMAGE_ROOT / CAMERAS[0]
+ref_folder = CAMERA_ROOT / CAMERAS[0]
 timestamp_pattern = re.compile(r"(\d{10}-\d{9})\.jpg")
 timestamps = sorted({match.group(1) for file in ref_folder.glob("*.jpg") if (match := timestamp_pattern.match(file.name))})
 
@@ -64,7 +64,7 @@ for ts in timestamps:
     canvas[:] = (30, 30, 30)  # Dark background
 
     for idx, camera in enumerate(CAMERAS):
-        img_path = IMAGE_ROOT / camera / f"{ts}.jpg"
+        img_path = CAMERA_ROOT / camera / f"{ts}.jpg"
         row = idx // GRID_COLS
         col = idx % GRID_COLS
         x = col * CELL_WIDTH

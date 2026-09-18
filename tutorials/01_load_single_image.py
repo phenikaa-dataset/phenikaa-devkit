@@ -7,12 +7,12 @@ import cv2
 from pathlib import Path
 
 # Configuration
-SEQUENCE_FOLDER = Path("/home/z/Desktop/Projects/PHENIKAA-DATASET/Mini Dataset/TWILIGHT ON BRIDGE")
+SEQUENCE_FOLDER = Path("/media/z/David/Projects/Open_PhenikaaX_Dataset/Mini Dataset/TWILIGHT ON BRIDGE")
 TIMESTAMP = "1761388836-299722910"
 CAMERA = "CAM_P_F"  # Can be changed to any valid camera name
 
-# Construct image path
-image_path = SEQUENCE_FOLDER / "Image" / CAMERA / f"{TIMESTAMP}.jpg"
+# Construct image path (camera/<CAM>/<timestamp>.jpg)
+image_path = SEQUENCE_FOLDER / "camera" / CAMERA / f"{TIMESTAMP}.jpg"
 
 if not image_path.exists():
     raise FileNotFoundError(f"Image not found: {image_path}")

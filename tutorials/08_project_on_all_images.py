@@ -2,6 +2,10 @@
 Tutorial 08: Project LiDAR points and 3D boxes onto all camera images in a 5x2 grid.
 Displays a multi-view projection for a single timestamp.
 
+Camera models:
+  - pinhole ~60°  : Brown–Conrady 5D
+  - pinhole ~120° : rational 8D
+  - fisheye       : Kannala–Brandt 4D
 """
 
 import cv2
@@ -12,9 +16,12 @@ from pathlib import Path
 from scipy.spatial.transform import Rotation as R
 
 # Configuration
-DEVKIT_ROOT = Path("/home/z/Desktop/Projects/PHENIKAA-DATASET/Phenikaa-Devkit")
-SEQUENCE_FOLDER = Path("/home/z/Desktop/Projects/PHENIKAA-DATASET/Mini Dataset/TWILIGHT ON BRIDGE")
-TIMESTAMP = "1761388836-299722910"
+DEVKIT_ROOT = Path("/media/z/David/Projects/Open_PhenikaaX_Dataset/Phenikaa-Devkit")
+SEQUENCE_FOLDER = Path("/media/z/David/Projects/Open_PhenikaaX_Dataset/Mini Dataset/COMPLEX CITY")
+TIMESTAMP = "1758620961-699740887"
+
+# Pinhole: undistort with balance. Fisheye: keep distorted.
+BALANCE = 0.5  # pinhole only (0.0 = crop, 1.0 = keep FOV)
 
 # Calibration
 CALIB_ROOT = DEVKIT_ROOT / "calib information"
@@ -60,7 +67,7 @@ DEPTH_COLORS = [(255,255,0), (0,255,0), (0,0,255), (0,255,255), (255,0,255)] * 6
 DEPTH_COLORS = DEPTH_COLORS[:len(DEPTH_BINS)-1]
 
 # Load annotations
-ann_path = SEQUENCE_FOLDER / "Label" / f"{TIMESTAMP}.txt"
+ann_path = SEQUENCE_FOLDER / "label" / f"{TIMESTAMP}.txt"
 annotations = []
 if ann_path.exists():
     with open(ann_path) as f:
@@ -74,7 +81,7 @@ if ann_path.exists():
                 annotations.append({'x': x, 'y': y, 'z': z, 'l': l, 'w': w, 'h': h, 'yaw': yaw, 'class_name': class_name})
 
 # Load points
-laz_path = SEQUENCE_FOLDER / "Lidar" / f"{TIMESTAMP}.laz"
+laz_path = SEQUENCE_FOLDER / "lidar" / f"{TIMESTAMP}.laz"
 points = np.empty((0, 3))
 if laz_path.exists():
     las = laspy.read(str(laz_path))
@@ -84,8 +91,10 @@ if laz_path.exists():
 canvas = np.zeros((OUTPUT_HEIGHT, OUTPUT_WIDTH, 3), dtype=np.uint8)
 canvas[:] = (30, 30, 30)
 
+balance = float(np.clip(BALANCE, 0.0, 1.0))
+
 for idx, cam_name in enumerate(CAMERAS):
-    jpg_path = SEQUENCE_FOLDER / "Image" / cam_name / f"{TIMESTAMP}.jpg"
+    jpg_path = SEQUENCE_FOLDER / "camera" / cam_name / f"{TIMESTAMP}.jpg"
     row = idx // GRID_COLS
     col = idx % GRID_COLS
     x_start = col * CELL_WIDTH
@@ -100,16 +109,42 @@ for idx, cam_name in enumerate(CAMERAS):
 
     img = cv2.imread(str(jpg_path))
     h, w = img.shape[:2]
-    is_fisheye = cam_name.startswith('CAM_F')
 
-    K = np.array(INTRINSICS[cam_name]["camera_matrix"], dtype=np.float64).reshape(3, 3)
-    D = np.array(INTRINSICS[cam_name]["distortion_coefficients"], dtype=np.float64)
-    if is_fisheye and len(D) > 4:
-        D = D[:4]
+    cam_data = INTRINSICS[cam_name]
+    K = np.array(cam_data["camera_matrix"], dtype=np.float64).reshape(3, 3)
+    D_raw = np.array(cam_data["distortion_coefficients"], dtype=np.float64).reshape(-1)
+    camera_model = cam_data.get("camera_model", "").lower()
+
+    if cam_name.startswith("CAM_F") or "kannala" in camera_model or "fisheye" in camera_model:
+        is_fisheye = True
+        D = np.zeros((4, 1), dtype=np.float64)
+        D[:min(4, len(D_raw)), 0] = D_raw[:4]
+    elif "rational" in camera_model or len(D_raw) >= 8:
+        is_fisheye = False
+        D = np.zeros((8, 1), dtype=np.float64)
+        D[:min(8, len(D_raw)), 0] = D_raw[:8]
+    else:
+        is_fisheye = False
+        D = np.zeros((5, 1), dtype=np.float64)
+        D[:min(5, len(D_raw)), 0] = D_raw[:5]
 
     Rt = np.array(EXTRINSICS[cam_name], dtype=np.float64)[:3, :]
+    undistort = not is_fisheye  # fisheye → distorted; pinhole → undistort
+
+    if undistort:
+        proj_K, _ = cv2.getOptimalNewCameraMatrix(K, D, (w, h), alpha=balance)
+        map1, map2 = cv2.initUndistortRectifyMap(
+            K, D, np.eye(3), proj_K, (w, h), cv2.CV_16SC2
+        )
+        img = cv2.remap(img, map1, map2, interpolation=cv2.INTER_LINEAR)
+        proj_D = np.zeros_like(D)
+    else:
+        proj_K = K.copy()
+        proj_D = D.copy()
 
     out_img = img.copy()
+    rvec = np.zeros((3, 1), dtype=np.float64)
+    tvec = np.zeros((3, 1), dtype=np.float64)
 
     # Project points
     if len(points) > 0:
@@ -122,13 +157,12 @@ for idx, cam_name in enumerate(CAMERAS):
         bin_indices = np.digitize(dist_cam, DEPTH_BINS) - 1
         bin_indices = np.clip(bin_indices, 0, len(DEPTH_COLORS) - 1)
 
-        obj_pts = points_cam[:, np.newaxis, :].astype(np.float32)
-        rvec = tvec = np.zeros(3)
+        obj_pts = points_cam[:, np.newaxis, :].astype(np.float64)
 
-        if is_fisheye:
-            uv, _ = cv2.fisheye.projectPoints(obj_pts, rvec, tvec, K.astype(np.float32), D.astype(np.float32))
+        if is_fisheye and not undistort:
+            uv, _ = cv2.fisheye.projectPoints(obj_pts, rvec, tvec, proj_K, proj_D)
         else:
-            uv, _ = cv2.projectPoints(obj_pts, rvec, tvec, K.astype(np.float32), D)
+            uv, _ = cv2.projectPoints(obj_pts, rvec, tvec, proj_K, proj_D)
 
         uv = np.round(uv.reshape(-1, 2)).astype(np.int32)
 
@@ -141,7 +175,6 @@ for idx, cam_name in enumerate(CAMERAS):
         out_img = cv2.addWeighted(points_layer, 0.6, out_img, 1.0, 0)
 
     # Project boxes
-    rvec = tvec = np.zeros(3)
     for obj in annotations:
         corners = np.array([
             [-obj['l']/2, -obj['w']/2, -obj['h']/2], [obj['l']/2, -obj['w']/2, -obj['h']/2],
@@ -158,12 +191,12 @@ for idx, cam_name in enumerate(CAMERAS):
         if np.any(corners_cam[2, :] <= 0.1):
             continue
 
-        pts = corners_cam[:3, :].T[:, np.newaxis].astype(np.float32)
+        pts = corners_cam[:3, :].T[:, np.newaxis].astype(np.float64)
 
-        if is_fisheye:
-            uv, _ = cv2.fisheye.projectPoints(pts, rvec, tvec, K.astype(np.float32), D.astype(np.float32))
+        if is_fisheye and not undistort:
+            uv, _ = cv2.fisheye.projectPoints(pts, rvec, tvec, proj_K, proj_D)
         else:
-            uv, _ = cv2.projectPoints(pts, rvec, tvec, K.astype(np.float32), D)
+            uv, _ = cv2.projectPoints(pts, rvec, tvec, proj_K, proj_D)
 
         uv = np.round(uv.reshape(-1, 2)).astype(np.int32)
 

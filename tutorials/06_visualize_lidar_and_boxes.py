@@ -10,11 +10,11 @@ import open3d as o3d
 from pathlib import Path
 
 # Configuration
-SEQUENCE_FOLDER = Path("/home/z/Desktop/Projects/PHENIKAA-DATASET/Mini Dataset/TWILIGHT ON BRIDGE")
+SEQUENCE_FOLDER = Path("/media/z/David/Projects/Open_PhenikaaX_Dataset/Mini Dataset/TWILIGHT ON BRIDGE")
 TIMESTAMP = "1761388836-299722910"
 
-laz_path = SEQUENCE_FOLDER / "Lidar" / f"{TIMESTAMP}.laz"
-ann_path = SEQUENCE_FOLDER / "Label" / f"{TIMESTAMP}.txt"
+laz_path = SEQUENCE_FOLDER / "lidar" / f"{TIMESTAMP}.laz"
+ann_path = SEQUENCE_FOLDER / "label" / f"{TIMESTAMP}.txt"
 
 CLASS_COLORS = {
     "Car": [1.0, 1.0, 0.0],        # Yellow
@@ -107,6 +107,3 @@ opt.line_width = 5.0
 
 vis.run()
 vis.destroy_window()
-
-
-

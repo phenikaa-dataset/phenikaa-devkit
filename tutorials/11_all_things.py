@@ -6,6 +6,7 @@ Generates:
 - Bird's Eye View (BEV) with boxes
 Saves all results to a timestamped folder.
 
+Camera models: Brown–Conrady 5D (~60°), rational 8D (~120°), Kannala–Brandt fisheye.
 """
 
 import cv2
@@ -16,9 +17,14 @@ from pathlib import Path
 from scipy.spatial.transform import Rotation as R
 
 # ==================== CONFIGURATION ====================
-DEVKIT_ROOT = Path("/home/z/Desktop/Projects/PHENIKAA-DATASET/Phenikaa-Devkit")
-SEQUENCE_FOLDER = Path("/home/z/Desktop/Projects/PHENIKAA-DATASET/Mini Dataset/TWILIGHT ON BRIDGE")
+DEVKIT_ROOT = Path("/media/z/David/Projects/Open_PhenikaaX_Dataset/Phenikaa-Devkit")
+SEQUENCE_FOLDER = Path("/media/z/David/Projects/Open_PhenikaaX_Dataset/Mini Dataset/TWILIGHT ON BRIDGE")
 TIMESTAMP = "1761388836-299722910"
+
+# Pinhole: undistort with balance. Fisheye: keep distorted.
+UNDISTORT_PINHOLE = True
+UNDISTORT_FISHEYE = False
+BALANCE = 0.5  # pinhole only (0.0 = crop, 1.0 = keep FOV)
 
 CALIB_ROOT = DEVKIT_ROOT / "calib information"
 INTRINSIC_JSON = CALIB_ROOT / "Camera_Intrinsics.json"
@@ -106,12 +112,10 @@ class LidarCameraProjector:
         self.sequence_folder = sequence_folder
         self.timestamp = timestamp
         self.cam_name = cam_name
-        self.is_fisheye = cam_name.startswith("CAM_F")
-        self.mode = 'distorted' if self.is_fisheye else 'undistorted'
 
-        self.jpg_path = sequence_folder / "Image" / cam_name / f"{timestamp}.jpg"
-        self.laz_path = sequence_folder / "Lidar" / f"{timestamp}.laz"
-        self.ann_path = sequence_folder / "Label" / f"{timestamp}.txt"
+        self.jpg_path = sequence_folder / "camera" / cam_name / f"{timestamp}.jpg"
+        self.laz_path = sequence_folder / "lidar" / f"{timestamp}.laz"
+        self.ann_path = sequence_folder / "label" / f"{timestamp}.txt"
 
         self.load_image_and_setup()
         self.load_lidar_once()
@@ -126,27 +130,40 @@ class LidarCameraProjector:
 
         cam_calib = INTRINSICS[self.cam_name]
         K = np.array(cam_calib["camera_matrix"], dtype=np.float64).reshape(3, 3)
-        D = np.array(cam_calib["distortion_coefficients"], dtype=np.float64)
-        if self.is_fisheye and len(D) > 4:
-            D = D[:4]
+        D_raw = np.array(cam_calib["distortion_coefficients"], dtype=np.float64).reshape(-1)
+        camera_model = cam_calib.get("camera_model", "").lower()
+
+        if self.cam_name.startswith("CAM_F") or "kannala" in camera_model or "fisheye" in camera_model:
+            self.is_fisheye = True
+            D = np.zeros((4, 1), dtype=np.float64)
+            D[:min(4, len(D_raw)), 0] = D_raw[:4]
+        elif "rational" in camera_model or len(D_raw) >= 8:
+            self.is_fisheye = False
+            D = np.zeros((8, 1), dtype=np.float64)
+            D[:min(8, len(D_raw)), 0] = D_raw[:8]
+        else:
+            self.is_fisheye = False
+            D = np.zeros((5, 1), dtype=np.float64)
+            D[:min(5, len(D_raw)), 0] = D_raw[:5]
 
         Rt = np.array(EXTRINSICS[self.cam_name], dtype=np.float64)[:3, :]
+        self.undistort = UNDISTORT_FISHEYE if self.is_fisheye else UNDISTORT_PINHOLE
+        balance = float(np.clip(BALANCE, 0.0, 1.0))
 
-        if self.is_fisheye and self.mode == 'distorted':
+        if self.undistort:
+            # Pinhole Brown 5D / rational 8D
+            K_new, _ = cv2.getOptimalNewCameraMatrix(K, D, (w, h), alpha=balance)
+            map1, map2 = cv2.initUndistortRectifyMap(
+                K, D, np.eye(3), K_new, (w, h), cv2.CV_16SC2
+            )
+            self.img = cv2.remap(raw_img, map1, map2, cv2.INTER_LINEAR)
+            self.K_proj = K_new
+            self.D_proj = np.zeros_like(D)
+        else:
+            # Fisheye distorted mode
             self.img = raw_img.copy()
             self.K_proj = K.copy()
             self.D_proj = D.copy()
-        else:
-            if self.is_fisheye:
-                K_new = cv2.fisheye.estimateNewCameraMatrixForUndistortRectify(K, D, (w, h), np.eye(3), balance=0.3)
-                map1, map2 = cv2.fisheye.initUndistortRectifyMap(K, D, np.eye(3), K_new, (w, h), cv2.CV_32FC1)
-                self.img = cv2.remap(raw_img, map1, map2, cv2.INTER_LINEAR)
-                self.K_proj = K_new
-                self.D_proj = np.zeros(4, dtype=np.float32)
-            else:
-                self.img = cv2.undistort(raw_img, K, D)
-                self.K_proj = K.copy()
-                self.D_proj = np.zeros_like(D)
 
         self.Rt = Rt
         self.h, self.w = self.img.shape[:2]
@@ -194,13 +211,14 @@ class LidarCameraProjector:
         depths = np.linalg.norm(points_cam[:, :3], axis=1)
         bin_idx = np.clip(np.digitize(depths, DEPTH_BINS) - 1, 0, len(DEPTH_COLORS) - 1)
 
-        pts_3d = points_cam[:, :3][:, np.newaxis, :].astype(np.float32)
-        rvec = tvec = np.zeros(3, dtype=np.float32)
+        pts_3d = points_cam[:, :3][:, np.newaxis, :].astype(np.float64)
+        rvec = np.zeros((3, 1), dtype=np.float64)
+        tvec = np.zeros((3, 1), dtype=np.float64)
 
-        if self.is_fisheye and self.mode == 'distorted':
-            uv, _ = cv2.fisheye.projectPoints(pts_3d, rvec, tvec, self.K_proj.astype(np.float32), self.D_proj.astype(np.float32))
+        if self.is_fisheye and not self.undistort:
+            uv, _ = cv2.fisheye.projectPoints(pts_3d, rvec, tvec, self.K_proj, self.D_proj)
         else:
-            uv, _ = cv2.projectPoints(pts_3d, rvec, tvec, self.K_proj.astype(np.float32), self.D_proj)
+            uv, _ = cv2.projectPoints(pts_3d, rvec, tvec, self.K_proj, self.D_proj)
 
         uv = uv.reshape(-1, 2).round().astype(int)
         out = self.img.copy()
@@ -208,7 +226,7 @@ class LidarCameraProjector:
         valid_count = 0
         for (u, v), color in zip(uv, [DEPTH_COLORS[i] for i in bin_idx]):
             if 0 <= u < self.w and 0 <= v < self.h:
-                cv2.circle(out, (u, v), 1, color, -1)
+                cv2.circle(out, (u, v), 2, color, -1)
                 valid_count += 1
 
         print(f"  {self.cam_name}: {valid_count:,}/{LidarCameraProjector.total_points:,} points projected")
@@ -217,7 +235,8 @@ class LidarCameraProjector:
     def project_boxes(self, img):
         out = img.copy()
         visible = 0
-        rvec = tvec = np.zeros(3, dtype=np.float32)
+        rvec = np.zeros((3, 1), dtype=np.float64)
+        tvec = np.zeros((3, 1), dtype=np.float64)
 
         for obj in LidarCameraProjector.annotations:
             corners = np.array([
@@ -234,11 +253,11 @@ class LidarCameraProjector:
             if np.any(corners_cam[2, :] <= 0.1):
                 continue
 
-            pts = corners_cam[:3, :].T[:, np.newaxis].astype(np.float32)
-            if self.is_fisheye and self.mode == 'distorted':
-                uv, _ = cv2.fisheye.projectPoints(pts, rvec, tvec, self.K_proj.astype(np.float32), self.D_proj.astype(np.float32))
+            pts = corners_cam[:3, :].T[:, np.newaxis].astype(np.float64)
+            if self.is_fisheye and not self.undistort:
+                uv, _ = cv2.fisheye.projectPoints(pts, rvec, tvec, self.K_proj, self.D_proj)
             else:
-                uv, _ = cv2.projectPoints(pts, rvec, tvec, self.K_proj.astype(np.float32), self.D_proj)
+                uv, _ = cv2.projectPoints(pts, rvec, tvec, self.K_proj, self.D_proj)
 
             uv = uv.reshape(-1, 2).round().astype(int)
             color = CLASS_COLORS[obj['class_name']]

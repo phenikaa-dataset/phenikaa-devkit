@@ -9,7 +9,7 @@ import numpy as np
 from pathlib import Path
 
 # Configuration
-SEQUENCE_FOLDER = Path("/home/z/Desktop/Projects/PHENIKAA-DATASET/Mini Dataset/TWILIGHT ON BRIDGE")
+SEQUENCE_FOLDER = Path("/media/z/David/Projects/Open_PhenikaaX_Dataset/Mini Dataset/TWILIGHT ON BRIDGE")
 TIMESTAMP = "1761388819-399750710"
 
 # Camera order for 5x2 grid
@@ -36,18 +36,18 @@ loaded_count = 0
 images = []
 
 for camera in CAMERAS:
-    image_path = SEQUENCE_FOLDER / "Image" / camera / f"{TIMESTAMP}.jpg"
+    image_path = SEQUENCE_FOLDER / "camera" / camera / f"{TIMESTAMP}.jpg"
     if not image_path.exists():
         print(f"[{camera}] MISSING")
         images.append(None)
         continue
-    
+
     img = cv2.imread(str(image_path))
     if img is None:
         print(f"[{camera}] FAILED to load")
         images.append(None)
         continue
-    
+
     resized = cv2.resize(img, (CELL_WIDTH, CELL_HEIGHT))
     images.append(resized)
     loaded_count += 1
@@ -67,7 +67,7 @@ for idx, img in enumerate(images):
     col = idx % GRID_COLS
     y_start = row * CELL_HEIGHT
     x_start = col * CELL_WIDTH
-    
+
     if img is not None:
         canvas[y_start:y_start + CELL_HEIGHT, x_start:x_start + CELL_WIDTH] = img
         cv2.putText(canvas, CAMERAS[idx], (x_start + padding_left, y_start + padding_top),
