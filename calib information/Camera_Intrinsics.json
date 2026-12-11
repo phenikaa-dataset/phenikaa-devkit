@@ -48,13 +48,23 @@
     "distortion_coefficients": [-0.026006, 0.003087, -0.003654, 0.000725],
     "camera_model": "kannala_brandt"
   },
-  "CAM_F_L": {
+  "CAM_F_Lold": {
     "image_height": 1080,
     "image_width": 1920,
     "camera_matrix": [[604.319761, 0.366298, 990.725772], [0.000000, 605.193415, 551.605457], [0.000000, 0.000000, 1.000000]],
     "distortion_coefficients": [-0.020680, 0.004137, -0.004147, 0.000813],
     "camera_model": "kannala_brandt"
   },
+
+  "CAM_F_L": {
+  "image_height": 1080,
+  "image_width": 1920,
+  "camera_matrix": [[605.447553, 0.412089, 941.0454112], [0.000000, 599.075393, 539.489808], [0.000000, 0.000000, 1.000000]],
+  "distortion_coefficients": [-0.022103, 0.002382, -0.003579, 0.000835],
+  "camera_model": "kannala_brandt"
+  },
+
+
   "CAM_F_R": {
     "image_height": 1080,
     "image_width": 1920,

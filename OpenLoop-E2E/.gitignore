@@ -1,0 +1,54 @@
+# --- data & results (never ship) ---
+data/
+data_links/
+datasets/
+sequences/
+outputs/**
+!outputs/README.md
+work_dirs/
+*.pkl
+*.laz
+*.pcd
+*.bin
+*.jpg
+*.jpeg
+*.png
+*.mp4
+*.avi
+
+# --- model weights: keep folder, skip binaries (use Releases / LFS) ---
+models/**/*.pth
+models/**/*.pt
+models/**/*.ckpt
+models/**/*.safetensors
+!models/**/README.md
+!models/MANIFEST.txt
+!models/**/.gitkeep
+
+# --- python / build ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+*.so
+*.o
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# --- env / IDE ---
+.venv/
+venv/
+.env
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# --- calib secrets / local drops ---
+Tutorials/Calib_Information/*.json
+*.log
+nohup.out

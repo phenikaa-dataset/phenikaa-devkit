@@ -1,0 +1,21 @@
+# Model weights (download from Google Drive)
+OpenLoop-E2E/models/**/*.pth
+OpenLoop-E2E/models/**/*.pt
+OpenLoop-E2E/models/**/*.ckpt
+OpenLoop-E2E/models/**/*.safetensors
+
+# Python / caches
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Local env / IDE
+.venv/
+venv/
+.env
+.idea/
+.vscode/
+.DS_Store
+
+# Nested git metadata (if present)
+OpenLoop-E2E/.git/
