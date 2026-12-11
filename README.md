@@ -12,12 +12,16 @@ We introduce PHENIKAA, a large-scale dataset for 3D perception and end-to-end (E
 
 Multi-camera 3D box projections (5×2 grid) with ego future trajectory on `CAM_P_F`:
 
-<p align="center">
-  <img src="assets/introduction_box_on_image_01.gif" alt="PHENIKAA Sample Sequence 01 - Multi-camera 3D box projections" width="900"/>
-</p>
+**Sample 1 — Rainy Scene**
 
 <p align="center">
-  <img src="assets/introduction_box_on_image_02.gif" alt="PHENIKAA Sample Sequence 02 - Multi-camera 3D box projections" width="900"/>
+  <img src="assets/introduction_box_on_image_01.gif" alt="PHENIKAA Sample 1 - Rainy Scene" width="900"/>
+</p>
+
+**Sample 2 — Dense Scene**
+
+<p align="center">
+  <img src="assets/introduction_box_on_image_02.gif" alt="PHENIKAA Sample 2 - Dense Scene" width="900"/>
 </p>
 
 ## Key Highlights

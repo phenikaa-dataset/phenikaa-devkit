@@ -48,7 +48,7 @@ venv/
 *.swp
 .DS_Store
 
-# --- calib secrets / local drops ---
-Tutorials/Calib_Information/*.json
+# --- calib / local drops (do not ship Tutorials/Calib_Information) ---
+Tutorials/
 *.log
 nohup.out

@@ -6,7 +6,6 @@
 methods/          # real folders (not symlinks): copy-safe
   DiffusionDrive  DrivoR  FPD-Drive  SparseDrive  TinyVAD
 models/           # same 5 names → base + ft12e
-phenikaa_devkit/  # train / infer / eval
 scripts/          # train_all.sh  smoke_test.sh  eval_*.sh
 env/              # conda OPC
 ```
@@ -34,7 +33,7 @@ source scripts/_env.sh
 export OPENLOOP_DATA=/path/to/sequences
 export OPENLOOP_SPLIT=/path/to/DATA_SPLIT          # Train.txt Val.txt Test.txt
 export OPENLOOP_INFO=/path/to/infos_p2f5_2hz       # or build below
-# calib JSON → Tutorials/Calib_Information/
+export OPENLOOP_CALIB=/path/to/Camera_Intrinsics.json   # local path; not shipped in this repo
 ```
 
 Build infos if needed:
